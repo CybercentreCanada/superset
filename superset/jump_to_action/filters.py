@@ -41,7 +41,7 @@ class DashboardHasNativeFilterConfigurationFilter(  # pylint: disable=too-few-pu
     arg_name = "dashboard_has_native_filter_configuration"
 
     def apply(self, query: Query, value: Any) -> Query:
-        condition = Dashboard.json_metadata.like('%"native_filter_configuration"%')
+        condition = Dashboard.json_metadata.like('%"native_filter_configuration": [{%')  # the brace is to make sure we aren't including [] in the filter
         if value is True:
             return query.filter(condition)
         if value is False:
