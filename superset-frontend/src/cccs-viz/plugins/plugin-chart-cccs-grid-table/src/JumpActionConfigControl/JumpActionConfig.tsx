@@ -76,11 +76,13 @@ const DrillActionConfig: React.FC<Props> = (props: Props) => {
         if (cancelled) return;
         const metadata = JSON.parse(json.result.json_metadata);
         setFilterList(
-          metadata?.native_filter_configuration?.map((e: any) => ({
-            value: e.id,
-            label: e.name,
-            column: e?.targets[0].column?.name || '',
-          })) ?? [],
+          metadata?.native_filter_configuration
+            ?.filter((e: any) => e.type !== 'DIVIDER')
+            .map((e: any) => ({
+              value: e.id,
+              label: e.name,
+              column: e?.targets?.[0]?.column?.name || '',
+            })) ?? [],
         );
       })
       .catch(error => console.error(error));
