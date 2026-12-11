@@ -1,30 +1,11 @@
-import { Component } from 'react';
-import { formatIpv4 } from '../types/advancedDataTypes';
+import { FormatIpv4 } from '../formatters';
 
-export default class Ipv4ValueRenderer extends Component<
-  {},
-  { cellValue: any }
-> {
-  constructor(props: any) {
-    super(props);
+export const Ipv4ValueRenderer = (params: {
+  value: any;
+  valueFormatted: any;
+}) => {
+  const valueToDisplay = params.valueFormatted ?? params.value;
+  return valueToDisplay !== null ? FormatIpv4(Number(valueToDisplay)) : null;
+};
 
-    this.state = {
-      cellValue: Ipv4ValueRenderer.getValueToDisplay(props),
-    };
-  }
-
-  // update cellValue when the cell's props are updated
-  static getDerivedStateFromProps(nextProps: any) {
-    return {
-      cellValue: Ipv4ValueRenderer.getValueToDisplay(nextProps),
-    };
-  }
-
-  render() {
-    return formatIpv4(Number(this.state.cellValue));
-  }
-
-  static getValueToDisplay(params: { valueFormatted: any; value: any }) {
-    return params.valueFormatted ? params.valueFormatted : params.value;
-  }
-}
+export default Ipv4ValueRenderer;
