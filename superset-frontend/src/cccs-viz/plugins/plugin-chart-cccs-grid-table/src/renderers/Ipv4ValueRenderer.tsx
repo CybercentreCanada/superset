@@ -4,8 +4,7 @@ export const Ipv4ValueRenderer = (params: {
   value: any;
   valueFormatted: any;
 }) => {
-  const valueToDisplay = params.valueFormatted ?? params.value;
-  return valueToDisplay !== null ? FormatIpv4(Number(valueToDisplay)) : null;
+  return params.value !== null ? FormatIpv4(Number(params.value)) : null;
 };
 
 export default Ipv4ValueRenderer;

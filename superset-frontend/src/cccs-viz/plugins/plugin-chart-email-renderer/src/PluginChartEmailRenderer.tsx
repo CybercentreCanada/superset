@@ -1,5 +1,5 @@
 /* eslint-disable theme-colors/no-literal-colors */
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { Alert } from '@apache-superset/core/components';
 import { SupersetClient } from '@superset-ui/core';
 import { EmailRendererProps } from './types';
@@ -18,54 +18,58 @@ export default function PluginChartEmailRenderer(props: EmailRendererProps) {
   const [loading, setLoading] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
 
-  const apiUrl = useMemo(
-    () =>
-      `/api/v1/clue/preview-eml/${
-        parameterPrefix ? encodeURIComponent(parameterPrefix) : ''
-      }${encodeURIComponent(urlParameterValue)}`,
-    [parameterPrefix, urlParameterValue],
-  );
+  const apiUrl =
+    parameterPrefix || urlParameterValue
+      ? `/api/v1/clue/preview-eml/${encodeURIComponent(
+          parameterPrefix || '',
+        )}${encodeURIComponent(urlParameterValue)}`
+      : null;
 
-  useCallback(async () => {
-    if (parameterPrefix) {
-      let attempts = 0;
+  useEffect(() => {
+    setImageUrl(null);
+    setImageError(null);
+    setLoading(Boolean(apiUrl));
+    if (!apiUrl) {
+      return undefined;
+    }
 
-      while (attempts < RETRY_ATTEMPTS) {
-        setLoading(true);
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    async function fetchImage(endpoint: string) {
+      for (let attempt = 0; attempt < RETRY_ATTEMPTS; attempt += 1) {
         try {
-          // eslint-disable-next-line no-await-in-loop
           const { json } = await SupersetClient.get({
-            endpoint: apiUrl,
+            endpoint,
             timeout: QUERY_TIMEOUT_LIMIT,
-            // fetchRetryOptions: {
-            //   retries: RETRY_ATTEMPTS,
-            //   retryDelay: 3000,
-            // },
+            signal,
           });
 
-          if (!json?.result.image) {
+          if (signal.aborted) {
+            return;
+          }
+          const image = json?.result?.image;
+          if (typeof image !== 'string' || !image) {
             throw new Error('No image in response');
           }
 
-          setImageUrl(json.result.image); // json.result.image is a base64 data URL
-          setImageError(null);
-          break; // Break the loop on success
-        } catch (error) {
-          setImageError(
-            error.message || 'Clue trouble fetching image, retry in process.',
-          );
-          attempts += 1;
-        } finally {
-          setLoading(attempts >= RETRY_ATTEMPTS);
+          setImageUrl(image);
+          setLoading(false);
+          return;
+        } catch {
+          if (signal.aborted) {
+            return;
+          }
         }
       }
-      if (attempts >= RETRY_ATTEMPTS) {
-        setLoading(false);
-        setImageError(
-          'An unexpected error has occurred.  The image cannot be fetched at this time.',
-        );
-      }
+      setLoading(false);
+      setImageError(
+        'An unexpected error has occurred.  The image cannot be fetched at this time.',
+      );
     }
+
+    void fetchImage(apiUrl);
+    return () => controller.abort();
   }, [apiUrl]);
 
   if (loading) {
