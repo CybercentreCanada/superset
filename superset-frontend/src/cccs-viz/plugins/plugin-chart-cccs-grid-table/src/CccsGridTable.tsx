@@ -37,11 +37,12 @@ import { Icons, Input, ThemedAgGridReact } from '@superset-ui/core/components';
 import { AgGridReact } from '@superset-ui/core/components/ThemedAgGridReact';
 import {
   ensureIsArray,
-  Filter,
+  type Filter,
+  type Divider,
   isNativeFilter,
   SupersetClient,
-  useTheme,
 } from '@superset-ui/core';
+import { useTheme } from '@apache-superset/core/theme';
 
 import { useToasts } from 'src/components/MessageToasts/withToasts';
 import { saveAs } from 'file-saver';
@@ -264,10 +265,9 @@ const CccsGridTableChart: FunctionComponent<CccsGridTransformedProps> = memo(
                     const colDef = column.getColDef();
 
                     const field = colDef.field ?? '';
-                    const dataType =
-                      colDef.context?.advancedDataType ??
-                      colDef.type ??
-                      'NoType';
+                    const dataType = colDef.context?.advancedDataType
+                      ? colDef.context?.advancedDataType
+                      : (colDef.type ?? 'NoType');
                     const value = row.data[field];
                     const unnested = ensureIsArray(unnestValue(value));
                     const formattedValue: any[] =
@@ -337,7 +337,7 @@ const CccsGridTableChart: FunctionComponent<CccsGridTransformedProps> = memo(
       state =>
         Object.values(state.nativeFilters.filters).filter(
           f =>
-            isNativeFilter(f) &&
+            isNativeFilter(f as Filter | Divider) &&
             f.filterType === 'filter_adhoc' &&
             f.chartsInScope?.includes(formData.sliceId),
         ) as Filter[],
@@ -434,32 +434,40 @@ const CccsGridTableChart: FunctionComponent<CccsGridTransformedProps> = memo(
               selectedData.typeData.harmonized_email_id.size > RETENTION_LIMIT,
             icon: `<img src="${AlfredLogo}" class="ag-icon" />`,
             action: () => {
-              const email_ids = Array.from(
+              const emailIds = Array.from(
                 selectedData.typeData.harmonized_email_id,
               );
               const dates = [
-                ...Object.entries(selectedData.typeData)
-                  .filter(k => k[0].includes('TIME'))
-                  .map(v => v[1])
-                  .flat(),
-                ...(selectedData.typeData.DATE || []),
-                ...(selectedData.typeData.DATETIME || []),
-              ].map((d: string) => {
-                let date = new Date(Date.parse(d));
-                if (Number.isNaN(date.getTime())) {
-                  date = new Date(d);
-                }
-                const day = date.getDate();
-                const month = date.getMonth() + 1; // months are labelled 0-11;
-                const year = date.getFullYear();
-                return `${year}-${month}-${day}`;
-              });
+                ...new Set(
+                  [
+                    ...Object.entries(selectedData.typeData)
+                      .filter(
+                        k =>
+                          k[0].toUpperCase() === 'DATE' ||
+                          k[0].toUpperCase().includes('TIME'),
+                      )
+                      .map(v => [...v[1]]) // spread the Set into an array
+                      .flat(), // flatten the array of arrays into a single array
+                  ].map((d: any) => {
+                    const date = new Date(d);
+                    const day = date.getDate();
+                    const month = date.getMonth() + 1; // months are labelled 0-11;
+                    const year = date.getFullYear();
+                    return `${year}-${month}-${day}`;
+                  }),
+                ),
+              ];
+
               addInfoToast(
                 'Retention started. A new tab will open upon successful retention.',
               );
 
               const endpoint = `/api/v1/alfred/retain-eml-record`;
-              const jsonPayload = { email_ids, dates };
+              const jsonPayload = {
+                email_ids: emailIds,
+                dates: dates,
+                datasource: formData.datasource,
+              };
               SupersetClient.post({
                 endpoint,
                 jsonPayload,

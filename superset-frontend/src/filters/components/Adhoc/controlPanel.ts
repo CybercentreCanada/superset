@@ -17,7 +17,7 @@
  * under the License.
  */
 import { ControlPanelConfig } from '@superset-ui/chart-controls';
-import { t } from '@superset-ui/core';
+import { t } from '@apache-superset/core/translation';
 import { DEFAULT_FORM_DATA } from './types';
 
 const { enableEmptyFilter } = DEFAULT_FORM_DATA;

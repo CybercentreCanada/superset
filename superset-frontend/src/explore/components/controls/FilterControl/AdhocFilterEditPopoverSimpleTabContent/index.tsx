@@ -16,19 +16,23 @@
  * specific language governing permissions and limitations
  * under the License.
  */
-import { FC, ChangeEvent, useEffect, useState } from 'react';
+import { ChangeEvent, useEffect, useState, useRef } from 'react';
 
-import { Input, Select, Tooltip } from '@superset-ui/core/components';
+import {
+  Input,
+  InputRef,
+  Select,
+  Tooltip,
+  type SelectValue,
+} from '@superset-ui/core/components';
+import { t } from '@apache-superset/core/translation';
 import {
   isFeatureEnabled,
   FeatureFlag,
   isDefined,
-  styled,
   SupersetClient,
-  useTheme,
-  t,
-  css,
 } from '@superset-ui/core';
+import { styled, useTheme, css } from '@apache-superset/core/theme';
 import {
   Operators,
   OPERATORS_OPTIONS,
@@ -89,23 +93,33 @@ export interface Props {
   onChange: (filter: AdhocFilter) => void;
   options: ColumnType[];
   datasource: Dataset;
-  partitionColumn: string;
+  partitionColumn?: string;
   operators?: Operators[];
   validHandler: (isValid: boolean) => void;
+  onHeightChange?: (heightDifference: number) => void;
+  popoverRef?: HTMLDivElement | null;
 }
 
 export interface AdvancedDataTypesState {
-  values: any[];
+  values: any[]; // CCCS prop
   parsedAdvancedDataType: string;
   advancedDataTypeOperatorList: string[];
   errorMessage: string;
 }
 
-export const useSimpleTabFilterProps = (props: Props) => {
+export default function AdhocFilterEditPopoverSimpleTabContent({
+  adhocFilter,
+  onChange,
+  options,
+  datasource,
+  partitionColumn,
+  operators,
+  validHandler,
+}: Props) {
   const defaultTimeFilter = useDefaultTimeFilter();
 
   const isOperatorRelevant = (operator: Operators, subject: string) => {
-    const column = props.datasource.columns?.find(
+    const column = datasource.columns?.find(
       col => col.column_name === subject,
     );
     const isColumnBoolean =
@@ -115,7 +129,6 @@ export const useSimpleTabFilterProps = (props: Props) => {
     const isColumnFunction = !!column && !!column.expression;
 
     if (operator && operator === Operators.LatestPartition) {
-      const { partitionColumn } = props;
       return partitionColumn && subject && subject === partitionColumn;
     }
     if (operator && operator === Operators.TemporalRange) {
@@ -129,12 +142,12 @@ export const useSimpleTabFilterProps = (props: Props) => {
       return operator === Operators.IsNull || operator === Operators.IsNotNull;
     }
     return (
-      props.adhocFilter.clause !== Clauses.Having ||
+      adhocFilter.clause !== Clauses.Having ||
       HAVING_OPERATORS.indexOf(operator) !== -1
     );
   };
   const onSubjectChange = (id: string) => {
-    const option = props.options.find(
+    const option = options.find(
       option =>
         ('column_name' in option && option.column_name === id) ||
         ('optionName' in option && option.optionName === id),
@@ -152,9 +165,11 @@ export const useSimpleTabFilterProps = (props: Props) => {
       subject = option.label;
       clause = Clauses.Having;
     }
-    let { operator, operatorId, comparator } = props.adhocFilter;
+    let { operator, operatorId, comparator } = adhocFilter;
     operator =
-      operator && operatorId && isOperatorRelevant(operatorId, subject)
+      operator &&
+      operatorId &&
+      isOperatorRelevant(operatorId as Operators, subject)
         ? OPERATOR_ENUM_TO_OPERATOR_TYPE[
             operatorId as keyof typeof OPERATOR_ENUM_TO_OPERATOR_TYPE
           ].operation
@@ -166,15 +181,15 @@ export const useSimpleTabFilterProps = (props: Props) => {
       comparator = undefined;
     }
 
-    if (isTemporalColumn(id, props.datasource)) {
+    if (isTemporalColumn(id, datasource)) {
       subject = id;
       operator = Operators.TemporalRange;
       operatorId = Operators.TemporalRange;
       comparator = defaultTimeFilter;
     }
 
-    props.onChange(
-      props.adhocFilter.duplicateWith({
+    onChange(
+      adhocFilter.duplicateWith({
         subject,
         clause,
         operator,
@@ -185,33 +200,33 @@ export const useSimpleTabFilterProps = (props: Props) => {
     );
   };
   const onOperatorChange = (operatorId: Operators) => {
-    const currentComparator = props.adhocFilter.comparator;
+    const currentComparator = adhocFilter.comparator;
     let newComparator;
     // convert between list of comparators and individual comparators
     // (e.g. `in ('North America', 'Africa')` to `== 'North America'`)
     if (MULTI_OPERATORS.has(operatorId)) {
       newComparator = Array.isArray(currentComparator)
         ? currentComparator
-        : [currentComparator].filter(element => element);
+        : [currentComparator].filter(element => element != null);
     } else {
       newComparator = Array.isArray(currentComparator)
         ? currentComparator[0]
         : currentComparator;
     }
     if (operatorId && CUSTOM_OPERATORS.has(operatorId)) {
-      props.onChange(
-        props.adhocFilter.duplicateWith({
-          subject: props.adhocFilter.subject,
+      onChange(
+        adhocFilter.duplicateWith({
+          subject: adhocFilter.subject,
           clause: Clauses.Where,
           operatorId,
           operator: OPERATOR_ENUM_TO_OPERATOR_TYPE[operatorId].operation,
           expressionType: ExpressionTypes.Sql,
-          datasource: props.datasource,
+          datasource,
         }),
       );
     } else {
-      props.onChange(
-        props.adhocFilter.duplicateWith({
+      onChange(
+        adhocFilter.duplicateWith({
           operatorId,
           operator: OPERATOR_ENUM_TO_OPERATOR_TYPE[operatorId].operation,
           comparator: newComparator,
@@ -221,24 +236,16 @@ export const useSimpleTabFilterProps = (props: Props) => {
     }
   };
   const onComparatorChange = (comparator: string) => {
-    props.onChange(
-      props.adhocFilter.duplicateWith({
+    onChange(
+      adhocFilter.duplicateWith({
         comparator,
         expressionType: ExpressionTypes.Simple,
       }),
     );
   };
-  const clearOperator = (): void => {
-    props.onChange(
-      props.adhocFilter.duplicateWith({
-        operatorId: undefined,
-        operator: undefined,
-      }),
-    );
-  };
   const onDatePickerChange = (columnName: string, timeRange: string) => {
-    props.onChange(
-      props.adhocFilter.duplicateWith({
+    onChange(
+      adhocFilter.duplicateWith({
         subject: columnName,
         operator: Operators.TemporalRange,
         comparator: timeRange,
@@ -246,51 +253,89 @@ export const useSimpleTabFilterProps = (props: Props) => {
       }),
     );
   };
-  return {
-    onSubjectChange,
-    onOperatorChange,
-    onComparatorChange,
-    isOperatorRelevant,
-    clearOperator,
-    onDatePickerChange,
-  };
-};
-
-const AdhocFilterEditPopoverSimpleTabContent: FC<Props> = props => {
-  const {
-    onSubjectChange,
-    onOperatorChange,
-    isOperatorRelevant,
-    onComparatorChange,
-    onDatePickerChange,
-  } = useSimpleTabFilterProps(props);
+  const { comparator } = adhocFilter;
+  const comparatorInputRef = useRef<InputRef | null>(null);
   const [suggestions, setSuggestions] = useState<
     Record<'label' | 'value', any>[]
   >([]);
-  const [comparator, setComparator] = useState(props.adhocFilter.comparator);
   const [loadingComparatorSuggestions, setLoadingComparatorSuggestions] =
-    useState(false);
+    useState<boolean>(false);
+  const hasFocusedComparatorRef = useRef(false);
+  const comparatorSuggestionsAbortControllerRef =
+    useRef<AbortController | null>(null);
 
   const {
     advancedDataTypesState,
     subjectAdvancedDataType,
     fetchAdvancedDataTypeValueCallback,
     fetchSubjectAdvancedDataType,
-  } = useAdvancedDataTypes(props.validHandler);
+  } = useAdvancedDataTypes(validHandler);
   // TODO: This does not need to exist, just use the advancedTypeOperatorList list
   const isOperatorRelevantWrapper = (operator: Operators, subject: string) =>
     subjectAdvancedDataType
       ? isOperatorRelevant(operator, subject) &&
         advancedDataTypesState.advancedDataTypeOperatorList.includes(operator)
       : isOperatorRelevant(operator, subject);
+  const validateAdvancedDataTypeValue = (
+    nextComparator: SelectValue,
+    nextOperatorId: Operators | undefined = adhocFilter.operatorId as
+      | Operators
+      | undefined,
+  ) => {
+    if (!isFeatureEnabled(FeatureFlag.EnableAdvancedDataTypes)) {
+      return;
+    }
+
+    const requiresValue = !(
+      nextOperatorId && DISABLE_INPUT_OPERATORS.includes(nextOperatorId)
+    );
+
+    if (!requiresValue) {
+      validHandler(true);
+    }
+
+    const comparatorValue =
+      !requiresValue || nextComparator === undefined
+        ? ''
+        : typeof nextComparator === 'string'
+          ? nextComparator
+          : String(nextComparator);
+
+    fetchAdvancedDataTypeValueCallback(
+      comparatorValue,
+      advancedDataTypesState,
+      subjectAdvancedDataType,
+      requiresValue,
+    );
+  };
+
+  const handleOperatorChange = (nextOperatorId: Operators) => {
+    onOperatorChange(nextOperatorId);
+    validateAdvancedDataTypeValue(comparator as SelectValue, nextOperatorId);
+  };
+
+  const handleComparatorChange = (nextComparator: SelectValue) => {
+    onComparatorChange(nextComparator as string);
+    validateAdvancedDataTypeValue(nextComparator);
+  };
+
   const onInputComparatorChange = (event: ChangeEvent<HTMLInputElement>) => {
     const { value } = event.target;
-    setComparator(value);
-    onComparatorChange(value);
+    handleComparatorChange(value);
   };
 
   const renderSubjectOptionLabel = (option: ColumnType) => (
-    <FilterDefinitionOption option={option} />
+    <FilterDefinitionOption
+      option={
+        option as unknown as {
+          column_name?: string;
+          saved_metric_name?: string;
+          label?: string;
+          type?: string;
+          [key: string]: unknown;
+        }
+      }
+    />
   );
 
   const getOptionsRemaining = () => {
@@ -307,16 +352,77 @@ const AdhocFilterEditPopoverSimpleTabContent: FC<Props> = props => {
   };
 
   const handleSubjectChange = (subject: string) => {
-    setComparator(undefined);
+    setSuggestions([]);
     onSubjectChange(subject);
   };
 
-  let columns = props.options;
-  const { subject, operator, operatorId } = props.adhocFilter;
+  const datePicker = useDatePickerInAdhocFilter({
+    columnName:
+      typeof adhocFilter.subject === 'string'
+        ? adhocFilter.subject
+        : undefined,
+    timeRange:
+      adhocFilter.operator === Operators.TemporalRange
+        ? (adhocFilter.comparator as string | undefined)
+        : undefined,
+    datasource,
+    onChange: onDatePickerChange,
+  });
+
+  const refreshComparatorSuggestions = () => {
+    const col = adhocFilter.subject;
+    const having = adhocFilter.clause === Clauses.Having;
+
+    if (
+      datePicker ||
+      !col ||
+      !datasource ||
+      !datasource.filter_select ||
+      having
+    ) {
+      setSuggestions([]);
+      setLoadingComparatorSuggestions(false);
+      return;
+    }
+
+    comparatorSuggestionsAbortControllerRef.current?.abort();
+    const controller = new AbortController();
+    comparatorSuggestionsAbortControllerRef.current = controller;
+
+    setLoadingComparatorSuggestions(true);
+    SupersetClient.get({
+      signal: controller.signal,
+      endpoint: `/api/v1/datasource/${datasource.type}/${datasource.id}/column/${col}/values/`,
+    })
+      .then(({ json }) => {
+        setSuggestions(
+          json.result.map((suggestion: null | number | boolean | string) => ({
+            value: suggestion,
+            label: optionLabel(suggestion),
+          })),
+        );
+      })
+      .catch(() => {
+        setSuggestions([]);
+      })
+      .finally(() => {
+        setLoadingComparatorSuggestions(false);
+      });
+  };
+
+  let columns = options;
+  const { subject, operator, operatorId } = adhocFilter;
+
+  const subjectValue =
+    typeof subject === 'string'
+      ? subject
+      : subject && 'column_name' in subject
+        ? subject.column_name
+        : undefined;
 
   const subjectSelectProps = {
     ariaLabel: t('Select subject'),
-    value: subject ?? undefined,
+    value: subjectValue,
     onChange: handleSubjectChange,
     notFoundContent: t(
       'No such column found. To filter on a metric, try the Custom SQL tab.',
@@ -326,22 +432,23 @@ const AdhocFilterEditPopoverSimpleTabContent: FC<Props> = props => {
   };
 
   subjectSelectProps.placeholder =
-    props.adhocFilter.clause === Clauses.Where
+    adhocFilter.clause === Clauses.Where
       ? t('%s column(s)', columns.length)
       : t('To filter on a metric, use Custom SQL tab.');
-  columns = props.options.filter(
+  columns = options.filter(
     option => 'column_name' in option && option.column_name,
   );
 
+  const subjectString = typeof subject === 'string' ? subject : '';
   const operatorSelectProps = {
     placeholder: t(
       '%s operator(s)',
-      (props.operators ?? OPERATORS_OPTIONS).filter(op =>
-        isOperatorRelevantWrapper(op, subject),
+      (operators ?? OPERATORS_OPTIONS).filter(op =>
+        isOperatorRelevantWrapper(op, subjectString),
       ).length,
     ),
     value: operatorId,
-    onChange: onOperatorChange,
+    onChange: handleOperatorChange,
     autoFocus: !!subjectSelectProps.value && !operator,
     ariaLabel: t('Select operator'),
   };
@@ -353,91 +460,63 @@ const AdhocFilterEditPopoverSimpleTabContent: FC<Props> = props => {
     allowClear: true,
     allowNewOptions: true,
     ariaLabel: t('Comparator option'),
-    mode: MULTI_OPERATORS.has(operatorId)
-      ? ('multiple' as const)
-      : ('single' as const),
+    mode:
+      operatorId && MULTI_OPERATORS.has(operatorId as Operators)
+        ? ('multiple' as const)
+        : ('single' as const),
     loading: loadingComparatorSuggestions,
-    value: comparator,
-    onChange: onComparatorChange,
+    value: comparator as SelectValue,
+    onChange: handleComparatorChange,
     notFoundContent: t('Type a value here'),
-    disabled: DISABLE_INPUT_OPERATORS.includes(operatorId),
+    disabled:
+      operatorId !== undefined &&
+      DISABLE_INPUT_OPERATORS.includes(operatorId as Operators),
     placeholder: createSuggestionsPlaceholder(),
-    autoFocus: shouldFocusComparator,
+    onDropdownVisibleChange: (open: boolean) => {
+      if (open) {
+        refreshComparatorSuggestions();
+      }
+    },
   };
 
-  const labelText =
-    comparator && comparator.length > 0 && createSuggestionsPlaceholder();
-
-  const datePicker = useDatePickerInAdhocFilter({
-    columnName: props.adhocFilter.subject,
-    timeRange:
-      props.adhocFilter.operator === Operators.TemporalRange
-        ? props.adhocFilter.comparator
-        : undefined,
-    datasource: props.datasource,
-    onChange: onDatePickerChange,
-  });
-
-  useEffect(() => {
-    const refreshComparatorSuggestions = () => {
-      const { datasource } = props;
-      const col = props.adhocFilter.subject;
-      const having = props.adhocFilter.clause === Clauses.Having;
-
-      if (col && datasource && datasource.filter_select && !having) {
-        const controller = new AbortController();
-        const { signal } = controller;
-        if (loadingComparatorSuggestions) {
-          controller.abort();
-        }
-        setLoadingComparatorSuggestions(true);
-        SupersetClient.get({
-          signal,
-          endpoint: `/api/v1/datasource/${datasource.type}/${datasource.id}/column/${col}/values/`,
-        })
-          .then(({ json }) => {
-            setSuggestions(
-              json.result.map(
-                (suggestion: null | number | boolean | string) => ({
-                  value: suggestion,
-                  label: optionLabel(suggestion),
-                }),
-              ),
-            );
-            setLoadingComparatorSuggestions(false);
-          })
-          .catch(() => {
-            setSuggestions([]);
-            setLoadingComparatorSuggestions(false);
-          });
-      }
-    };
-    if (!datePicker) {
-      refreshComparatorSuggestions();
-    }
-  }, [props.adhocFilter.subject]);
+  const comparatorHasValue =
+    comparator != null &&
+    comparator !== '' &&
+    (Array.isArray(comparator)
+      ? comparator.length > 0
+      : String(comparator).length > 0);
+  const labelText = comparatorHasValue ? createSuggestionsPlaceholder() : '';
 
   useEffect(() => {
     if (isFeatureEnabled(FeatureFlag.EnableAdvancedDataTypes)) {
-      fetchSubjectAdvancedDataType(props);
-    }
-  }, [props.adhocFilter.subject]);
-
-  useEffect(() => {
-    if (isFeatureEnabled(FeatureFlag.EnableAdvancedDataTypes)) {
-      fetchAdvancedDataTypeValueCallback(
-        comparator === undefined ? '' : comparator,
-        advancedDataTypesState,
-        subjectAdvancedDataType,
+      fetchSubjectAdvancedDataType(
+        options,
+        adhocFilter.subject,
+        validHandler,
       );
     }
-  }, [comparator, subjectAdvancedDataType, fetchAdvancedDataTypeValueCallback]);
+  }, [
+    adhocFilter.subject,
+    options,
+    validHandler,
+    fetchSubjectAdvancedDataType,
+  ]);
 
   useEffect(() => {
-    if (isFeatureEnabled(FeatureFlag.EnableAdvancedDataTypes)) {
-      setComparator(props.adhocFilter.comparator);
+    if (
+      shouldFocusComparator &&
+      !hasFocusedComparatorRef.current &&
+      comparatorInputRef.current
+    ) {
+      comparatorInputRef.current.focus();
+      hasFocusedComparatorRef.current = true;
     }
-  }, [props.adhocFilter.comparator]);
+
+    if (!shouldFocusComparator) {
+      hasFocusedComparatorRef.current = false;
+    }
+  });
+
   const theme = useTheme();
 
   // another name for columns, just for following previous naming.
@@ -466,8 +545,8 @@ const AdhocFilterEditPopoverSimpleTabContent: FC<Props> = props => {
   const operatorsAndOperandComponent = (
     <>
       <Select
-        options={(props.operators ?? OPERATORS_OPTIONS)
-          .filter(op => isOperatorRelevantWrapper(op, subject))
+        options={(operators ?? OPERATORS_OPTIONS)
+          .filter(op => isOperatorRelevantWrapper(op, subjectString))
           .map((option, index) => ({
             value: option,
             label: OPERATOR_ENUM_TO_OPERATOR_TYPE[option].display,
@@ -476,7 +555,8 @@ const AdhocFilterEditPopoverSimpleTabContent: FC<Props> = props => {
           }))}
         {...operatorSelectProps}
       />
-      {MULTI_OPERATORS.has(operatorId) || suggestions.length > 0 ? (
+      {(operatorId && MULTI_OPERATORS.has(operatorId as Operators)) ||
+      suggestions.length > 0 ? (
         <Tooltip
           title={
             advancedDataTypesState.errorMessage ||
@@ -507,15 +587,14 @@ const AdhocFilterEditPopoverSimpleTabContent: FC<Props> = props => {
           <Input
             data-test="adhoc-filter-simple-value"
             name="filter-value"
-            ref={ref => {
-              if (ref && shouldFocusComparator) {
-                ref.focus();
-              }
-            }}
+            ref={comparatorInputRef}
             onChange={onInputComparatorChange}
-            value={comparator}
+            value={typeof comparator === 'string' ? comparator : undefined}
             placeholder={t('Filter value (case sensitive)')}
-            disabled={DISABLE_INPUT_OPERATORS.includes(operatorId)}
+            disabled={
+              operatorId !== undefined &&
+              DISABLE_INPUT_OPERATORS.includes(operatorId as Operators)
+            }
           />
         </Tooltip>
       )}
@@ -527,6 +606,4 @@ const AdhocFilterEditPopoverSimpleTabContent: FC<Props> = props => {
       {datePicker ?? operatorsAndOperandComponent}
     </>
   );
-};
-
-export default AdhocFilterEditPopoverSimpleTabContent;
+}

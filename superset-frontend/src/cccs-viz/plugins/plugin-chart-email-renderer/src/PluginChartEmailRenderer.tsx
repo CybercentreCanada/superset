@@ -1,121 +1,96 @@
 /* eslint-disable theme-colors/no-literal-colors */
-import { useState, useMemo, useEffect } from 'react';
-import { SupersetClient, useTheme } from '@superset-ui/core';
-import { Card, Space } from '@superset-ui/core/components';
+import { useState, useEffect } from 'react';
+import { Alert } from '@apache-superset/core/components';
+import { SupersetClient } from '@superset-ui/core';
 import { EmailRendererProps } from './types';
 import { QUERY_TIMEOUT_LIMIT } from '../../plugin-chart-cccs-grid-table/src/consts';
 
 const RETRY_ATTEMPTS = 5;
 
 export default function PluginChartEmailRenderer(props: EmailRendererProps) {
-  const { url_parameter_value, parameter_prefix, errorMessage } = props;
-
-  const theme = useTheme();
+  const {
+    url_parameter_value: urlParameterValue,
+    parameter_prefix: parameterPrefix,
+    errorMessage,
+  } = props;
 
   const [imageUrl, setImageUrl] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
 
-  const apiUrl = useMemo(
-    () =>
-      `/api/v1/clue/preview-eml/${
-        parameter_prefix ? encodeURIComponent(parameter_prefix) : ''
-      }${encodeURIComponent(url_parameter_value)}`,
-    [parameter_prefix, url_parameter_value],
-  );
+  const apiUrl =
+    parameterPrefix || urlParameterValue
+      ? `/api/v1/clue/preview-eml/${encodeURIComponent(
+          parameterPrefix || '',
+        )}${encodeURIComponent(urlParameterValue)}`
+      : null;
 
   useEffect(() => {
-    const fetchImage = async () => {
-      let attempts = 0;
+    setImageUrl(null);
+    setImageError(null);
+    setLoading(Boolean(apiUrl));
+    if (!apiUrl) {
+      return undefined;
+    }
 
-      while (attempts < RETRY_ATTEMPTS) {
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    async function fetchImage(endpoint: string) {
+      for (let attempt = 0; attempt < RETRY_ATTEMPTS; attempt += 1) {
         try {
-          // eslint-disable-next-line no-await-in-loop
           const { json } = await SupersetClient.get({
-            endpoint: apiUrl,
+            endpoint,
             timeout: QUERY_TIMEOUT_LIMIT,
+            signal,
           });
 
-          if (!json?.result.image) {
+          if (signal.aborted) {
+            return;
+          }
+          const image = json?.result?.image;
+          if (typeof image !== 'string' || !image) {
             throw new Error('No image in response');
           }
 
-          setImageUrl(json.result.image); // json.result.image is a base64 data URL
-          setImageError(null);
-          break; // Break the loop on success
-        } catch (error) {
-          setImageError(
-            error.message || 'Clue trouble fetching image, retry in process.',
-          );
-          attempts += 1;
-        } finally {
-          setLoading(attempts >= RETRY_ATTEMPTS);
+          setImageUrl(image);
+          setLoading(false);
+          return;
+        } catch {
+          if (signal.aborted) {
+            return;
+          }
         }
       }
-      if (attempts >= RETRY_ATTEMPTS) {
-        setLoading(false);
-        setImageError(
-          'An unexpected error has occurred.  The image cannot be fetched at this time.',
-        );
-      }
-    };
-    fetchImage();
+      setLoading(false);
+      setImageError(
+        'An unexpected error has occurred.  The image cannot be fetched at this time.',
+      );
+    }
+
+    void fetchImage(apiUrl);
+    return () => controller.abort();
   }, [apiUrl]);
 
   if (loading) {
     return (
-      <Card
-        style={{
-          padding: theme.paddingSM,
-          backgroundColor: theme.colorBgElevated,
-          borderColor: theme.colorBorderBg,
-        }}
-      >
-        <p
-          style={{
-            fontSize: theme.fontSizeLG,
-            color: theme.colorTextLightSolid,
-          }}
-        >
-          Loading...
-        </p>
-      </Card>
+      <Alert
+        type="info"
+        message="Loading..."
+        closable={false}
+        showIcon={false}
+      />
     );
   }
 
-  if (errorMessage) {
+  // Display fetching error if set, or validation message from transform props
+  if (imageError || errorMessage) {
     return (
-      <Card
-        style={{
-          padding: theme.paddingSM,
-          backgroundColor: theme.colorInfoBg,
-          borderColor: theme.colorInfoBorder,
-        }}
-      >
-        <p>
-          <strong>Info:</strong> {errorMessage}
-        </p>
-      </Card>
-    );
-  }
-
-  if (imageError) {
-    return (
-      <Card
-        style={{
-          padding: theme.paddingSM,
-          backgroundColor: theme.colorErrorBg,
-          borderColor: theme.colorErrorBorder,
-        }}
-      >
-        <Space align="center" direction="vertical" style={{ display: 'flex' }}>
-          <span
-            style={{ fontSize: theme.fontSizeLG, color: theme.colorErrorText }}
-          >
-            <strong>Error:</strong> {imageError}
-          </span>
-        </Space>
-      </Card>
+      <Alert
+        type="error"
+        message={imageError ?? errorMessage}
+        closable={false}
+      />
     );
   }
 

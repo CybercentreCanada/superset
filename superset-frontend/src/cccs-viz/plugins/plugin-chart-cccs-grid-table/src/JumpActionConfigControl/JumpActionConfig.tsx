@@ -1,14 +1,11 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import SelectControl from 'src/explore/components/controls/SelectControl';
 import getBootstrapData from 'src/utils/getBootstrapData';
-import { Button } from '@superset-ui/core/components/Button';
-import {
-  t,
-  SupersetClient,
-  validateNonEmpty,
-  withTheme,
-  SupersetTheme,
-} from '@superset-ui/core';
+import { Button } from '@superset-ui/core/components';
+import { SupersetClient, validateNonEmpty } from '@superset-ui/core';
+import { t } from '@apache-superset/core/translation';
+import { withTheme } from '@apache-superset/core/theme';
+import rison from 'rison';
 
 const bootstrapData = getBootstrapData();
 
@@ -22,90 +19,83 @@ interface Props {
   addDrillActionConfig: (drillactionConfig: any) => boolean;
   removeDrillActionConfig: () => boolean;
 }
-const useDashboardState = () => {
-  const [dashboardList, setDashboardList] = useState([]);
-
-  const [filterList, setFilterList] = useState([]);
-
-  const fetchDashboardList = useCallback(() => {
-    const endpoint = `/api/v1/dashboard`;
-    SupersetClient.get({ endpoint })
-      .then(({ json }) => {
-        const dashboards = json.result
-          .filter(
-            (e: any) =>
-              JSON.parse(e.json_metadata)?.native_filter_configuration,
-          )
-          .map((e: any) => ({ value: e.id, label: e.dashboard_title }));
-        setDashboardList(dashboards);
-      })
-      .catch(error => console.error(error));
-  }, []);
-
-  const fetchFilterList = useCallback((dashboardId: number) => {
-    const endpoint = `/api/v1/dashboard/${dashboardId}`;
-    if (dashboardId < 0) return;
-    SupersetClient.get({ endpoint })
-      .then(({ json }) => {
-        const metadata = JSON.parse(json.result.json_metadata);
-
-        setFilterList(
-          metadata?.native_filter_configuration.map((e: any) => ({
-            value: e.id,
-            label: e.name,
-            column: e?.targets[0].column?.name || '',
-          })),
-        );
-      })
-      .catch(error => console.error(error));
-  }, []);
-
-  return {
-    dashboardList,
-    filterList,
-    fetchDashboardList,
-    fetchFilterList,
-  };
-};
 
 const DrillActionConfig: React.FC<Props> = (props: Props) => {
   const { dashboardID, filters, advancedDataType, visiblePopoverIndex } = props;
 
-  const { dashboardList, filterList, fetchDashboardList, fetchFilterList } =
-    useDashboardState();
+  const [dashboards, setDashboards] = useState<any[]>([]);
+  const [filterList, setFilterList] = useState<any[]>([]);
 
-  const [selectedDashboardID, setSelectedDashboardID] =
-    useState<number>(dashboardID);
-
-  const [selectedFilters, setSelectedFilters] = useState(
-    filters?.map((filter: any) => filter.value) || [],
-  );
-
-  const [advancedDataTypeName, setAdvancedDataTypeName] =
-    useState<string>(advancedDataType);
-
-  const [state, setState] = useState({
-    isNew: !props.dashboardID,
+  const [selection, setSelection] = useState({
+    selectedDashboardID: dashboardID,
+    selectedFilters: filters?.map((filter: any) => filter.value) || [],
+    selectedAdvancedDataType: advancedDataType,
   });
 
-  useEffect(() => {
-    setSelectedFilters(filters?.map((filter: any) => filter.value) || []);
-    setSelectedDashboardID(dashboardID);
-    setAdvancedDataTypeName(advancedDataType);
-  }, [dashboardID, filters, advancedDataType, visiblePopoverIndex]);
-  useEffect(() => {
-    fetchDashboardList();
-  }, [fetchDashboardList]);
+  const { selectedDashboardID, selectedFilters, selectedAdvancedDataType } =
+    selection;
+
+  const dashboardList = useMemo(
+    () =>
+      (dashboards || [])
+        .filter(
+          (e: any) => JSON.parse(e.json_metadata)?.native_filter_configuration,
+        )
+        .map((e: any) => ({ value: e.id, label: e.dashboard_title })),
+    [dashboards],
+  );
 
   useEffect(() => {
-    fetchFilterList(selectedDashboardID);
-  }, [fetchFilterList, selectedDashboardID]);
+    setSelection({
+      selectedFilters: filters?.map((filter: any) => filter.value) || [],
+      selectedDashboardID: dashboardID,
+      selectedAdvancedDataType: advancedDataType,
+    });
+  }, [dashboardID, filters, advancedDataType, visiblePopoverIndex]);
+
+  useEffect(() => {
+    const endpoint = `/api/v1/jump_to_action/?q=${rison.encode({
+      page_size: 1000,
+    })}`;
+    SupersetClient.get({ endpoint })
+      .then(({ json }) => {
+        setDashboards(json.result || []);
+      })
+      .catch(error => console.error(error));
+  }, []);
+
+  useEffect(() => {
+    if (selectedDashboardID === undefined || selectedDashboardID === null) {
+      setFilterList([]);
+      return;
+    }
+    let cancelled = false;
+    const endpoint = `/api/v1/dashboard/${selectedDashboardID}`;
+    SupersetClient.get({ endpoint })
+      .then(({ json }) => {
+        if (cancelled) return;
+        const metadata = JSON.parse(json.result.json_metadata);
+        setFilterList(
+          metadata?.native_filter_configuration
+            ?.filter((e: any) => e.type !== 'DIVIDER')
+            .map((e: any) => ({
+              value: e.id,
+              label: e.name,
+              column: e?.targets?.[0]?.column?.name || '',
+            })) ?? [],
+        );
+      })
+      .catch(error => console.error(error));
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedDashboardID]);
 
   const isValidForm = () => {
     const errors = [
       validateNonEmpty(selectedDashboardID),
       validateNonEmpty(selectedFilters),
-      validateNonEmpty(advancedDataTypeName),
+      validateNonEmpty(selectedAdvancedDataType),
     ];
     return !errors.filter(x => x).length;
   };
@@ -116,8 +106,8 @@ const DrillActionConfig: React.FC<Props> = (props: Props) => {
       );
       const advancedDataTypeNameLabel =
         bootstrapData?.common?.advanced_data_types.find(
-          (e: { id: string }) => e.id === advancedDataTypeName,
-        )?.verbose_name || advancedDataTypeName;
+          (e: { id: string }) => e.id === selectedAdvancedDataType,
+        )?.verbose_name || selectedAdvancedDataType;
       const selectedFiltersWithColumn = filterList.filter((filter: any) =>
         selectedFilters.includes(filter.value),
       );
@@ -126,24 +116,25 @@ const DrillActionConfig: React.FC<Props> = (props: Props) => {
         dashboardID: selectedDashboardID,
         filters: selectedFiltersWithColumn,
         dashBoardName: element?.label || '',
-        advancedDataType: advancedDataTypeName,
+        advancedDataType: selectedAdvancedDataType,
         name,
       };
       props.addDrillActionConfig(newDrillActionConfig);
-      setState({ ...state, isNew: false });
       props.close();
     }
   };
 
   const onDashboardChange = (v: any) => {
-    setSelectedDashboardID(v);
-    setSelectedFilters([]);
+    setSelection(prev => ({
+      ...prev,
+      selectedDashboardID: v,
+      selectedFilters: [],
+    }));
   };
   return (
     <div style={{ width: 400 }}>
-      <div style={{ width: '9000', paddingBottom: 25 }}>
+      <div style={{ paddingBottom: 25 }}>
         <SelectControl
-          css={(theme: SupersetTheme) => ({ marginBottom: theme.sizeUnit * 4 })}
           ariaLabel={t('Annotation layer value')}
           name="annotation-layer-value"
           label={t('Dashboard')}
@@ -155,7 +146,6 @@ const DrillActionConfig: React.FC<Props> = (props: Props) => {
           onChange={onDashboardChange}
         />
         <SelectControl
-          style={{ length: '100%' }}
           ariaLabel="Advanced Data Type"
           name="advanced-data-type-value"
           label="Advanced Data Type"
@@ -169,8 +159,10 @@ const DrillActionConfig: React.FC<Props> = (props: Props) => {
               label: v.verbose_name,
             }),
           )}
-          value={advancedDataTypeName}
-          onChange={setAdvancedDataTypeName}
+          value={selectedAdvancedDataType}
+          onChange={(value: any) =>
+            setSelection(prev => ({ ...prev, selectedAdvancedDataType: value }))
+          }
         />
         <SelectControl
           ariaLabel={t('Annotation layer value')}
@@ -182,7 +174,9 @@ const DrillActionConfig: React.FC<Props> = (props: Props) => {
           placeholder=""
           options={filterList}
           value={selectedFilters}
-          onChange={setSelectedFilters}
+          onChange={(value: any) =>
+            setSelection(prev => ({ ...prev, selectedFilters: value }))
+          }
         />
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
