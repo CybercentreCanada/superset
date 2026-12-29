@@ -96,12 +96,12 @@ RUN if [ "${BUILD_TRANSLATIONS}" = "true" ]; then \
     fi; \
     rm -rf /app/superset/translations/*/*/*.[po,mo];
 
+# TODO Jess remove this in 7.0.0
 ######################################################################
 # superset-websocket builds the realtime WebSocket (Node) server that
 # ships in the official image, launched via docker/entrypoints/run-websocket.sh
-# Note that Jess copied this section from 7.0.0 because they forgot to ship this in 6.1.0
 ######################################################################
-FROM superset-node-ci AS superset-websocket
+FROM node:22-trixie-slim AS superset-websocket
 
 # Harden `npm ci` against transient npm-registry network blips (e.g. ECONNRESET).
 ENV npm_config_fetch_retries=5 \
@@ -119,6 +119,7 @@ COPY superset-websocket/package.json superset-websocket/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 COPY superset-websocket/ ./
 RUN npm run build
+# end TODO
 
 
 ######################################################################
