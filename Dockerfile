@@ -101,7 +101,7 @@ RUN if [ "${BUILD_TRANSLATIONS}" = "true" ]; then \
 # ships in the official image, launched via docker/entrypoints/run-websocket.sh
 # Note that Jess copied this section from 7.0.0 because they forgot to ship this in 6.1.0
 ######################################################################
-FROM node:24-trixie-slim AS superset-websocket
+FROM superset-node-ci AS superset-websocket
 
 # Harden `npm ci` against transient npm-registry network blips (e.g. ECONNRESET).
 ENV npm_config_fetch_retries=5 \
