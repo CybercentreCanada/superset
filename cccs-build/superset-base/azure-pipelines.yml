@@ -31,7 +31,7 @@ steps:
       command: build
       repository: $(imageRepository)
       dockerfile: $(dockerfile)
-      arguments: --progress=plain
+      arguments: --progress=plain --target lean
       tags: |
         $(BRANCH_NAME)
         $(BRANCH_NAME)_$(buildTimestamp)_b$(Build.BuildId)
