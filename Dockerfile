@@ -250,6 +250,8 @@ RUN /app/docker/apt-install.sh libstdc++6
 COPY --from=superset-websocket /usr/local/bin/node /usr/local/bin/node
 COPY --from=superset-websocket --chown=superset:superset \
     /app/superset-websocket/dist /app/superset-websocket/dist
+# keeping for backward compatibility
+COPY --chmod=755 ./docker/entrypoints/run-server.sh /usr/bin/
 # end TODO
 
 HEALTHCHECK CMD /app/docker/docker-healthcheck.sh
