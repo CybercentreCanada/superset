@@ -40,4 +40,4 @@ set -e
 # The config.json lookup is unaffected (it resolves relative to the bundle).
 cd "${SUPERSET_HOME:-/app/superset_home}"
 
-exec node /app/superset-websocket/dist/index.cjs start
+exec node /app/superset-websocket/dist/index.js start
