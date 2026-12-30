@@ -524,6 +524,12 @@ def cached_common_bootstrap_data(  # pylint: disable=unused-argument
         "pdf_compression_level": app.config["PDF_COMPRESSION_LEVEL"],
         # ---------- CCCS code block ----------
         "datahub_url": app.config.get("DATAHUB_URL", ""),
+        "cccs_grid": {
+            "agGridLicenseKey": app.config["AG_GRID_LICENSE_KEY"],
+            "assemblyLineUrl": app.config["ASSEMBLY_LINE_URL"],
+            "enableAlfred": app.config["ENABLE_ALFRED"],
+            "enableDownload": app.config["ENABLE_DOWNLOAD"],
+        },
         "advanced_data_types": list(
             map(
                 lambda v: {

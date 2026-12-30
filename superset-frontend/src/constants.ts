@@ -174,6 +174,12 @@ export const DEFAULT_COMMON_BOOTSTRAP_DATA: CommonBootstrapData = {
     },
   },
   datahub_url: '',
+  cccs_grid: {
+    agGridLicenseKey: '',
+    assemblyLineUrl: '',
+    enableAlfred: false,
+    enableDownload: false,
+  },
   advanced_data_types: [],
   d3_format: DEFAULT_D3_FORMAT,
   d3_time_format: DEFAULT_D3_TIME_FORMAT,

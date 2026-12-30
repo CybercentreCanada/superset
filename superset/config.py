@@ -1308,7 +1308,7 @@ AG_GRID_LICENSE_KEY = os.environ.get("AG_GRID_LICENSE_KEY", "")
 
 ASSEMBLY_LINE_URL = os.environ.get("ASSEMBLY_LINE_URL", "")
 
-ENABLE_ALFRED = os.environ.get("ENABLE_ALFRED", False)
+ENABLE_ALFRED = os.environ.get("ENABLE_ALFRED", "").strip().lower() == "true"
 ALFRED_SCOPE = os.environ.get("ALFRED_SCOPE", "")
 ALFRED_URL = os.environ.get("ALFRED_URL", "")
 
@@ -1316,7 +1316,7 @@ ENABLE_CLUE = os.environ.get("ENABLE_CLUE", False)
 CLUE_SCOPE = os.environ.get("CLUE_SCOPE", "")
 CLUE_URL = os.environ.get("CLUE_URL", "")
 
-ENABLE_DOWNLOAD = os.environ.get("ENABLE_DOWNLOAD", False)
+ENABLE_DOWNLOAD = os.environ.get("ENABLE_DOWNLOAD", "").strip().lower() == "true"
 
 TRINO_SCOPE = os.environ.get("TRINO_SCOPE", "")
 TRINO_HOST = os.environ.get("TRINO_HOST", "")
