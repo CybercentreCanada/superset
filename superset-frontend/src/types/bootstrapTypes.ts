@@ -167,6 +167,12 @@ export interface CommonBootstrapData {
   theme: BootstrapThemeDataConfig;
   menu_data: MenuData;
   datahub_url: string;
+  cccs_grid: {
+    agGridLicenseKey: string;
+    assemblyLineUrl: string;
+    enableAlfred: boolean;
+    enableDownload: boolean;
+  };
   advanced_data_types: { id: string; verbose_name: string }[];
   d3_format: Partial<FormatLocaleDefinition>;
   d3_time_format: Partial<TimeLocaleDefinition>;

@@ -17,7 +17,6 @@
  * under the License.
  */
 import {
-  ChartDataResponseResult,
   ChartProps,
   DataRecord,
   QueryFormData,
@@ -40,7 +39,6 @@ export type CccsTableFormData = QueryFormData & {
 
 export type CccsTableChartProps = ChartProps & {
   formData: CccsTableFormData;
-  queriesData: CccsGridChartDataResponseResult[];
 };
 
 export interface CccsGridTransformedProps<D extends DataRecord = DataRecord> {
@@ -88,13 +86,6 @@ export type CccsGridProps = {
   setDataMask: SetDataMaskHook;
   jumpActionConfigs?: any[];
 };
-
-export interface CccsGridChartDataResponseResult extends ChartDataResponseResult {
-  agGridLicenseKey: string;
-  assemblyLineUrl: string;
-  enableAlfred: boolean;
-  enableDownload: boolean;
-}
 
 export type DataMap = { [key: string]: Set<string> };
 

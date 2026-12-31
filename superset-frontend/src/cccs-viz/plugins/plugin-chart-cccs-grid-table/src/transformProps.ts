@@ -8,6 +8,7 @@ import {
   isAdhocColumn,
 } from '@superset-ui/core';
 import { GenericDataType } from '@apache-superset/core/common';
+import getBootstrapData from 'src/utils/getBootstrapData';
 
 import { ColDef, ValueFormatterParams } from 'ag-grid-community';
 import {
@@ -262,10 +263,8 @@ const transformProps = (
       };
     });
   }
-  const agGridLicenseKey = queriesData[0].agGridLicenseKey as string;
-  const assemblyLineUrl = queriesData[0].assemblyLineUrl as string;
-  const enableAlfred = queriesData[0].enableAlfred as boolean;
-  const enableDownload = queriesData[0].enableDownload as boolean;
+  const { agGridLicenseKey, assemblyLineUrl, enableAlfred, enableDownload } =
+    getBootstrapData().common.cccs_grid;
 
   const parsedJumpActionConfigs = new Map();
   jumpActionConfigs?.forEach((e: any) => {
